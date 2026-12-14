@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="브라우저에서 즐기는 3D 복셀 생존 게임 Voxel World">
+  <title>Voxel World | 3D Block Survival</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
+  <script defer src="main.js"></script>
+</head>
+<body>
+  <main id="game-shell">
+    <div id="game-container" aria-label="3D 게임 화면"></div>
+    <div id="crosshair" aria-hidden="true"><span></span><i></i></div>
+
+    <header id="top-hud">
+      <div class="brand"><span class="brand-mark">V</span><div><strong>VOXEL WORLD</strong><small>BLOCK SURVIVAL</small></div></div>
+      <div class="status-group">
+        <div class="status-pill"><span class="status-dot"></span><span id="time-label">DAY 1 · 08:00</span></div>
+        <div class="status-pill"><span>위치</span><b id="position-label">0, 0</b></div>
+      </div>
+    </header>
+
+    <section id="health-panel" class="hud-panel">
+      <div class="health-heading"><span>HEALTH</span><b id="health-value">100 / 100</b></div>
+      <div id="health-bar"><div id="health-bar-fill"></div></div>
+    </section>
+
+    <aside id="help-panel" class="hud-panel">
+      <div class="panel-title">SURVIVAL GUIDE <span>?</span></div>
+      <p><kbd>W A S D</kbd> 이동 <kbd>SPACE</kbd> 점프</p>
+      <p><kbd>마우스</kbd> 시야 <kbd>좌클릭</kbd> 파괴</p>
+      <p><kbd>우클릭</kbd> 설치 <kbd>1~4</kbd> 블록 선택</p>
+      <p><kbd>ESC</kbd> 마우스 해제 <kbd>R</kbd> 월드 초기화</p>
+      <p class="hint">블록을 조준한 뒤 클릭해 보세요.</p>
+    </aside>
+
+    <div id="inventory-bar" aria-label="블록 인벤토리">
+      <button class="inventory-slot is-selected" data-slot="0"><span class="slot-number">1</span><span class="block-icon grass-icon"></span><small>잔디</small></button>
+      <button class="inventory-slot" data-slot="1"><span class="slot-number">2</span><span class="block-icon wood-icon"></span><small>나무</small></button>
+      <button class="inventory-slot" data-slot="2"><span class="slot-number">3</span><span class="block-icon stone-icon"></span><small>돌</small></button>
+      <button class="inventory-slot" data-slot="3"><span class="slot-number">4</span><span class="block-icon brick-icon"></span><small>벽돌</small></button>
+    </div>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+
+    <section id="start-screen" class="screen-layer">
+      <div class="start-card">
+        <div class="eyebrow">A SMALL WORLD, YOURS TO BUILD</div>
+        <div class="logo-cube"><span></span><span></span><span></span></div>
+        <h1>VOXEL <em>WORLD</em></h1>
+        <p class="start-copy">탐험하고, 채집하고, 나만의 세계를 만들어 보세요.</p>
+        <button id="start-button" class="primary-button">게임 시작 <span>→</span></button>
+        <div class="start-foot"><span>3D BLOCK SURVIVAL</span><span>PART 01 — 10 COMPLETE</span></div>
+      </div>
+    </section>
+
+    <section id="game-over-screen" class="screen-layer is-hidden">
+      <div class="start-card game-over-card">
+        <div class="eyebrow">YOUR JOURNEY ENDS HERE</div>
+        <h2>GAME <em>OVER</em></h2>
+        <p class="start-copy">체력이 모두 소진되었습니다.</p>
+        <button id="restart-button" class="primary-button">다시 시작 <span>↻</span></button>
+      </div>
+    </section>
+
+    <div id="pause-note" class="pause-note is-hidden">클릭하면 게임으로 돌아갑니다</div>
+  </main>
+</body>
+</html>
