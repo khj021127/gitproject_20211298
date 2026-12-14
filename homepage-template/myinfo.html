@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>내 정보</title>
+    <link rel="icon" type="image/svg+xml" href="imgs/favicon.svg">
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .info_card { display: grid; grid-template-columns: 180px 1fr; gap: 28px; align-items: start; }
+        .info_photo { width: 180px; height: 180px; border-radius: 20px; object-fit: cover; background: var(--accent-soft); border: 1px solid var(--line); }
+        .info_name { font-size: 1.8rem; }
+        .info_name small { font-family: inherit; font-size: 1rem; color: var(--sub); font-weight: 400; margin-left: 8px; }
+        .info_one { color: var(--sub); margin: 4px 0 18px; }
+        .info_table { display: grid; grid-template-columns: 110px 1fr; row-gap: 10px; column-gap: 12px; font-size: 0.95rem; }
+        .info_table dt { color: var(--sub); }
+        .info_table dd { word-break: break-all; }
+        .edit_grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+        .edit_grid label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--sub); }
+        .photo_edit { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+        .photo_edit img { width: 96px; height: 96px; border-radius: 14px; object-fit: cover; border: 1px solid var(--line); }
+        .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+        @media (max-width: 600px) {
+            .info_card { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+            .info_table { text-align: left; width: 100%; }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <h1 class="page_title">내 정보</h1>
+    <p class="page_desc">코드를 몰라도 여기서 바로 입력하고 저장할 수 있어요. 입력한 이름은 사이트 전체에 반영돼요.</p>
+
+    <!-- 보기 모드 -->
+    <section id="viewMode">
+        <div class="card info_card">
+            <img class="info_photo" id="vPhoto" alt="프로필 사진">
+            <div style="width:100%;">
+                <h2 class="info_name"><span id="vName"></span><small id="vEng"></small></h2>
+                <p class="info_one" id="vOne"></p>
+                <dl class="info_table" id="vTable"></dl>
+                <div id="contacts"></div>
+                <div class="actions">
+                    <button class="btn" onclick="openEdit()">✏️ 수정하기</button>
+                    <button class="btn ghost" onclick="copyCard()">📋 명함 텍스트 복사</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 수정 모드 -->
+    <section id="editMode" style="display:none;">
+        <form class="card form" id="infoForm">
+            <div class="photo_edit">
+                <img id="ePhoto" alt="사진 미리보기">
+                <div>
+                    <input type="file" id="photoFile" accept="image/*">
+                    <div class="muted" style="margin-top:6px;">사진은 작게 줄여서 이 브라우저에만 저장돼요.</div>
+                    <button class="btn ghost small" type="button" style="margin-top:6px;" onclick="clearPhoto()">기본 사진으로</button>
+                </div>
+            </div>
+
+            <div class="edit_grid" id="fields"></div>
+
+            <label style="display:grid; gap:4px; font-size:0.85rem; color:var(--sub);">한 줄 소개
+                <input type="text" id="f_one" maxlength="60" placeholder="예: 매일 조금씩 성장하는 중">
+            </label>
+
+            <div class="actions">
+                <button class="btn" type="submit">저장</button>
+                <button class="btn ghost" type="button" onclick="closeEdit()">취소</button>
+                <button class="btn ghost" type="button" style="margin-left:auto; border-color:var(--warn); color:var(--warn);" onclick="resetInfo()">전부 지우기</button>
+            </div>
+        </form>
+    </section>
+</main>
+
+<script src="js/common.js"></script>
+<script>
+    const $ = id => document.getElementById(id);
+    const DEFAULT_PHOTO = 'imgs/profile.svg';
+
+    // 입력 칸 목록: [키, 이름표, 입력 종류, 예시]
+    const FIELDS = [
+        ['name',   '이름',        'text',  '홍길동'],
+        ['eng',    '영문 이름',   'text',  'Hong Gildong'],
+        ['birth',  '생년월일',    'date',  ''],
+        ['school', '학교 / 소속', 'text',  'OO대학교'],
+        ['major',  '학과 · 학년', 'text',  'OO학과 2학년'],
+        ['email',  '이메일',      'email', 'me@example.com'],
+        ['phone',  '전화번호',    'tel',   '010-0000-0000'],
+        ['area',   '사는 곳',     'text',  'OO시 OO구 (동네까지만)'],
+        ['mbti',   'MBTI',        'text',  'ENFP'],
+        ['hobby',  '취미',        'text',  '사진, 산책'],
+        ['github', 'GitHub 아이디', 'text', 'myid'],
+        ['instagram', '인스타그램 아이디', 'text', 'my_id'],
+        ['link',   '블로그 등 다른 링크','url', 'https://']
+    ];
+
+    let info = store.get('myinfo', {});
+
+    // ----- 보기 -----
+    function age(birth) {
+        if (!birth) return '';
+        const b = new Date(birth + 'T00:00:00'), t = new Date();
+        let a = t.getFullYear() - b.getFullYear();
+        if (t.getMonth() < b.getMonth() || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate())) a--;
+        return a >= 0 ? `만 ${a}세` : '';
+    }
+
+    function render() {
+        $('vPhoto').src = info.photo || DEFAULT_PHOTO;
+        $('vName').textContent = info.name || SITE.name;
+        $('vEng').textContent = info.eng || '';
+        $('vOne').textContent = info.one || '아직 한 줄 소개가 없어요. 수정하기를 눌러 채워보세요.';
+
+        const rows = [];
+        if (info.birth) rows.push(['🎂 생일', esc(info.birth.replace(/-/g, '.')) + ` <span class="muted">(${age(info.birth)})</span>`]);
+        if (info.school || info.major) rows.push(['🎓 소속', esc([info.school, info.major].filter(Boolean).join(' · '))]);
+        if (info.email) rows.push(['📧 이메일', `<a href="mailto:${esc(info.email)}">${esc(info.email)}</a>`]);
+        if (info.phone) rows.push(['📞 전화', `<a href="tel:${esc(info.phone)}">${esc(info.phone)}</a>`]);
+        if (info.area) rows.push(['📍 사는 곳', esc(info.area)]);
+        if (info.mbti) rows.push(['🧩 MBTI', esc(info.mbti.toUpperCase())]);
+        if (info.hobby) rows.push(['🎨 취미', info.hobby.split(',').map(h => h.trim()).filter(Boolean).map(h => `<span class="chip">${esc(h)}</span>`).join('')]);
+        if (info.link && /^https?:\/\/.+/.test(info.link)) rows.push(['🔗 링크', `<a href="${esc(info.link)}" target="_blank" rel="noopener noreferrer">${esc(info.link)}</a>`]);
+
+        if (cleanId(info.github)) rows.push(['🐙 GitHub', esc(cleanId(info.github))]);
+        if (cleanId(info.instagram)) rows.push(['📷 인스타', '@' + esc(cleanId(info.instagram))]);
+        $('contacts').innerHTML = contactButtons();
+        $('vTable').innerHTML = rows.length
+            ? rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')
+            : '<dt></dt><dd class="muted">입력된 정보가 없어요</dd>';
+    }
+
+    // ----- 수정 -----
+    $('fields').innerHTML = FIELDS.map(([k, label, type, ph]) =>
+        `<label>${label}<input type="${type === 'date' ? 'date' : 'text'}" inputmode="${type === 'tel' ? 'tel' : type === 'email' ? 'email' : 'text'}" id="f_${k}" placeholder="${ph}" maxlength="80"></label>`).join('');
+
+    let draftPhoto = null;
+
+    function openEdit() {
+        FIELDS.forEach(([k]) => $('f_' + k).value = info[k] || '');
+        $('f_one').value = info.one || '';
+        draftPhoto = info.photo || null;
+        $('ePhoto').src = draftPhoto || DEFAULT_PHOTO;
+        $('photoFile').value = '';
+        $('viewMode').style.display = 'none';
+        $('editMode').style.display = '';
+    }
+    function closeEdit() {
+        $('editMode').style.display = 'none';
+        $('viewMode').style.display = '';
+    }
+
+    // 전화번호: 숫자만 쳐도 자동으로 - 넣기
+    document.addEventListener('input', e => {
+        if (e.target.id !== 'f_phone') return;
+        const d = e.target.value.replace(/\D/g, '').slice(0, 11);
+        e.target.value = d.length < 4 ? d : d.length < 8 ? d.slice(0, 3) + '-' + d.slice(3)
+            : d.slice(0, 3) + '-' + d.slice(3, d.length - 4) + '-' + d.slice(-4);
+    });
+
+    // 사진: 300px 정사각형으로 줄여서 저장 (localStorage 용량 아끼기)
+    $('photoFile').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const img = new Image();
+        img.onload = () => {
+            const size = 300, c = document.createElement('canvas');
+            c.width = c.height = size;
+            const s = Math.min(img.width, img.height);
+            c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+            draftPhoto = c.toDataURL('image/jpeg', 0.85);
+            $('ePhoto').src = draftPhoto;
+            URL.revokeObjectURL(img.src);
+        };
+        img.onerror = () => toast('이미지를 읽지 못했어요');
+        img.src = URL.createObjectURL(file);
+    });
+    function clearPhoto() { draftPhoto = null; $('ePhoto').src = DEFAULT_PHOTO; $('photoFile').value = ''; }
+
+    $('infoForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const email = $('f_email').value.trim();
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('이메일 형식을 확인해 주세요'); $('f_email').focus(); return; }
+        const next = { photo: draftPhoto, one: $('f_one').value.trim() };
+        FIELDS.forEach(([k]) => next[k] = $('f_' + k).value.trim());
+        if (next.link === 'https://') next.link = '';
+        for (const k of ['github', 'instagram']) {
+            if (next[k] && !cleanId(next[k])) { toast('아이디를 확인해 주세요 (영문, 숫자, . _ - 만)'); $('f_' + k).focus(); return; }
+            next[k] = cleanId(next[k]);
+        }
+        try {
+            store.set('myinfo', next);
+        } catch (err) {
+            toast('저장 공간이 부족해요. 더 작은 사진을 써주세요');
+            return;
+        }
+        info = next;
+        render();
+        closeEdit();
+        toast('저장했어요');
+        setTimeout(() => location.reload(), 600);   // 헤더 이름도 바로 바뀌게
+    });
+
+    function resetInfo() {
+        if (!confirm('입력한 내 정보를 전부 지울까요?')) return;
+        localStorage.removeItem('hp_myinfo');
+        location.reload();
+    }
+
+    function copyCard() {
+        const lines = [
+            [info.name || SITE.name, info.eng].filter(Boolean).join(' / '),
+            info.one,
+            [info.school, info.major].filter(Boolean).join(' · '),
+            info.email && '이메일: ' + info.email,
+            info.phone && '전화: ' + info.phone,
+            info.github && 'GitHub: https://github.com/' + info.github,
+            info.instagram && 'Instagram: @' + info.instagram,
+            info.link && '링크: ' + info.link
+        ].filter(Boolean).join('\n');
+        navigator.clipboard.writeText(lines).then(() => toast('명함 텍스트를 복사했어요')).catch(() => toast('복사하지 못했어요'));
+    }
+
+    render();
+</script>
+</body>
+</html>

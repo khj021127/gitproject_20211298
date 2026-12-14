@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>할 일</title>
+    <link rel="icon" type="image/svg+xml" href="imgs/favicon.svg">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main>
+    <h1 class="page_title">할 일 · D-day</h1>
+    <p class="page_desc">해야 할 일과 기다리는 날을 챙겨요.</p>
+
+    <div class="grid two" style="align-items:start;">
+        <div class="card">
+            <h2 style="font-size:1.2rem;">✅ 할 일</h2>
+            <div class="muted" id="todoCount" style="margin-top:4px;"></div>
+            <div class="progress"><div id="bar"></div></div>
+            <form class="form" id="todoForm" style="grid-template-columns:1fr auto;">
+                <input type="text" id="todoText" placeholder="할 일을 적고 Enter" maxlength="80">
+                <button class="btn" type="submit">추가</button>
+            </form>
+            <div class="tabs" id="todoTabs" style="margin-top:14px;"></div>
+            <ul class="todo_list" id="todoList"></ul>
+            <button class="btn ghost small" style="margin-top:12px;" onclick="clearDone()">완료한 일 지우기</button>
+        </div>
+
+        <div class="card">
+            <h2 style="font-size:1.2rem; margin-bottom:14px;">📅 D-day</h2>
+            <form class="form" id="ddayForm">
+                <input type="text" id="ddayName" placeholder="이름 (예: 시험, 생일, 여행)" maxlength="40" required>
+                <div class="row">
+                    <input type="date" id="ddayDate" required>
+                    <button class="btn" type="submit" style="flex:0 0 auto; min-width:0;">추가</button>
+                </div>
+            </form>
+            <div id="ddayList" style="margin-top:16px; display:grid; gap:10px;"></div>
+        </div>
+    </div>
+</main>
+
+<script src="js/common.js"></script>
+<script>
+    const $ = id => document.getElementById(id);
+    let todos = store.get('todos', []);
+    let ddays = store.get('ddays', []);
+    let tab = 'all';
+
+    // ----- 할 일 -----
+    $('todoForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const text = $('todoText').value.trim();
+        if (!text) return;
+        todos.push({ id: uid(), text, done: false });
+        $('todoText').value = '';
+        saveTodos();
+    });
+    function saveTodos() { store.set('todos', todos); renderTodos(); }
+    function toggleTodo(id) {
+        const t = todos.find(x => x.id === id);
+        if (!t) return;
+        t.done = !t.done;
+        saveTodos();
+        if (todos.length && todos.every(x => x.done)) toast('🎉 오늘 할 일 끝!');
+    }
+    function removeTodo(id) { todos = todos.filter(t => t.id !== id); saveTodos(); }
+    function clearDone() { todos = todos.filter(t => !t.done); saveTodos(); }
+    function setTab(t) { tab = t; renderTodos(); }
+
+    function renderTodos() {
+        const done = todos.filter(t => t.done).length;
+        $('todoCount').textContent = todos.length ? `${todos.length}개 중 ${done}개 완료` : '할 일이 없어요';
+        $('bar').style.width = todos.length ? (done / todos.length * 100) + '%' : '0';
+        $('todoTabs').innerHTML = [['all', '전체'], ['left', '남은 일'], ['done', '완료']].map(([k, v]) =>
+            `<button class="tab ${k === tab ? 'active' : ''}" onclick="setTab('${k}')">${v}</button>`).join('');
+        const rows = todos.filter(t => tab === 'all' || (tab === 'done' ? t.done : !t.done));
+        $('todoList').innerHTML = rows.length ? rows.map(t => `
+            <li class="${t.done ? 'done' : ''}">
+                <input type="checkbox" ${t.done ? 'checked' : ''} onchange="toggleTodo('${t.id}')">
+                <span>${esc(t.text)}</span>
+                <button class="icon_btn" title="삭제" onclick="removeTodo('${t.id}')">✕</button>
+            </li>`).join('') : '<li class="muted" style="border:none;">비어 있어요</li>';
+    }
+
+    // ----- D-day -----
+    $('ddayForm').addEventListener('submit', e => {
+        e.preventDefault();
+        ddays.push({ id: uid(), name: $('ddayName').value.trim(), date: $('ddayDate').value });
+        $('ddayForm').reset();
+        saveDdays();
+    });
+    function saveDdays() { store.set('ddays', ddays); renderDdays(); }
+    function removeDday(id) { ddays = ddays.filter(d => d.id !== id); saveDdays(); }
+
+    function renderDdays() {
+        // 다가오는 날 먼저(가까운 순), 지난 날은 아래로
+        const sorted = [...ddays].sort((a, b) => {
+            const da = daysUntil(a.date), db = daysUntil(b.date);
+            if ((da < 0) !== (db < 0)) return da < 0 ? 1 : -1;
+            return Math.abs(da) - Math.abs(db);
+        });
+        $('ddayList').innerHTML = sorted.length ? sorted.map(d => {
+            const n = daysUntil(d.date);
+            return `<div class="card dday" style="padding:12px 16px;">
+                <div><div style="font-weight:600;">${esc(d.name)}</div><div class="muted">${d.date.replace(/-/g, '.')}</div></div>
+                <div style="display:flex; align-items:center; gap:6px;">
+                    <b class="${n < 0 ? 'past' : ''}">${ddayLabel(n)}</b>
+                    <button class="icon_btn" title="삭제" onclick="removeDday('${d.id}')">✕</button>
+                </div>
+            </div>`;
+        }).join('') : '<p class="empty">기다리는 날을 추가해 보세요</p>';
+    }
+
+    renderTodos();
+    renderDdays();
+</script>
+</body>
+</html>

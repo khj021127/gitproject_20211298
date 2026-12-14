@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>일기</title>
+    <link rel="icon" type="image/svg+xml" href="imgs/favicon.svg">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main>
+    <h1 class="page_title">일기</h1>
+    <p class="page_desc">오늘의 기분과 하루를 짧게 남겨요.</p>
+
+    <div class="card">
+        <form class="form" id="diaryForm">
+            <div class="row">
+                <input type="text" id="title" placeholder="제목" maxlength="60" required>
+                <select id="mood" style="flex:0 0 150px;">
+                    <option value="😊">😊 좋음</option>
+                    <option value="😐">😐 그냥</option>
+                    <option value="😢">😢 슬픔</option>
+                    <option value="😡">😡 화남</option>
+                    <option value="😴">😴 피곤</option>
+                    <option value="🥳">🥳 신남</option>
+                </select>
+                <input type="date" id="date" style="flex:0 0 170px;">
+            </div>
+            <textarea id="body" placeholder="오늘 있었던 일" required></textarea>
+            <input type="text" id="tags" placeholder="태그 (쉼표로 구분, 예: 산책, 카페)">
+            <div><button class="btn" type="submit" id="saveBtn">기록하기</button>
+                <button class="btn ghost" type="button" id="cancelBtn" style="display:none" onclick="resetForm()">수정 취소</button></div>
+        </form>
+    </div>
+
+    <section class="section">
+        <div class="row" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+            <input type="search" id="search" placeholder="🔍 제목·내용·태그 검색" style="flex:1; min-width:200px;">
+            <span class="muted" id="moodStats"></span>
+        </div>
+        <div id="tagFilter" class="tabs"></div>
+        <div id="list"></div>
+    </section>
+</main>
+
+<script src="js/common.js"></script>
+<script>
+    let diary = store.get('diary', []);
+    let editingId = null;
+    let activeTag = '';
+    const $ = id => document.getElementById(id);
+
+    const todayStr = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    $('date').value = todayStr();
+    $('search').value = new URLSearchParams(location.search).get('q') || '';
+
+    $('diaryForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const entry = {
+            id: editingId || uid(),
+            title: $('title').value.trim(),
+            mood: $('mood').value,
+            body: $('body').value.trim(),
+            tags: $('tags').value.split(',').map(t => t.trim()).filter(Boolean),
+            date: new Date(($('date').value || todayStr()) + 'T12:00:00').getTime()
+        };
+        if (!entry.title || !entry.body) return;
+        diary = diary.filter(d => d.id !== entry.id);
+        diary.push(entry);
+        diary.sort((a, b) => b.date - a.date);
+        store.set('diary', diary);
+        toast(editingId ? '수정했어요' : '기록했어요 ✍️');
+        resetForm();
+        render();
+    });
+
+    function resetForm() {
+        editingId = null;
+        $('diaryForm').reset();
+        $('date').value = todayStr();
+        $('saveBtn').textContent = '기록하기';
+        $('cancelBtn').style.display = 'none';
+    }
+
+    function editEntry(id) {
+        const d = diary.find(x => x.id === id);
+        if (!d) return;
+        editingId = id;
+        $('title').value = d.title;
+        $('mood').value = d.mood;
+        $('body').value = d.body;
+        $('tags').value = d.tags.join(', ');
+        $('date').value = new Date(d.date - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+        $('saveBtn').textContent = '수정 완료';
+        $('cancelBtn').style.display = '';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function removeEntry(id) {
+        if (!confirm('이 일기를 지울까요?')) return;
+        diary = diary.filter(d => d.id !== id);
+        store.set('diary', diary);
+        render();
+    }
+
+    function setTag(t) { activeTag = activeTag === t ? '' : t; render(); }
+
+    function render() {
+        // 태그 버튼
+        const allTags = [...new Set(diary.flatMap(d => d.tags))];
+        $('tagFilter').innerHTML = allTags.map(t =>
+            `<button class="tab ${t === activeTag ? 'active' : ''}" onclick='setTag(${JSON.stringify(t).replace(/'/g, "&#39;")})'>#${esc(t)}</button>`).join('');
+
+        // 기분 통계
+        const counts = {};
+        diary.forEach(d => counts[d.mood] = (counts[d.mood] || 0) + 1);
+        $('moodStats').textContent = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${m} ${n}`).join('  ');
+
+        const q = $('search').value.trim().toLowerCase();
+        const rows = diary.filter(d =>
+            (!activeTag || d.tags.includes(activeTag)) &&
+            (!q || (d.title + ' ' + d.body + ' ' + d.tags.join(' ')).toLowerCase().includes(q)));
+
+        $('list').innerHTML = rows.length ? rows.map(d => `
+            <article class="card entry">
+                <div class="entry_head">
+                    <div>
+                        <h3><span class="mood">${esc(d.mood)}</span>${esc(d.title)}</h3>
+                        <span class="muted">${fmtDate(d.date)}</span>
+                    </div>
+                    <div>
+                        <button class="icon_btn" title="수정" onclick="editEntry('${d.id}')">✏️</button>
+                        <button class="icon_btn" title="삭제" onclick="removeEntry('${d.id}')">🗑️</button>
+                    </div>
+                </div>
+                <div class="entry_body">${esc(d.body)}</div>
+                ${d.tags.length ? '<div style="margin-top:10px;">' + d.tags.map(t => `<span class="chip">#${esc(t)}</span>`).join('') + '</div>' : ''}
+            </article>`).join('')
+            : `<p class="empty">${diary.length ? '찾는 일기가 없어요' : '첫 일기를 써보세요 ✍️'}</p>`;
+    }
+
+    $('search').addEventListener('input', render);
+    render();
+</script>
+</body>
+</html>

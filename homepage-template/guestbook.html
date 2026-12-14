@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>방명록</title>
+    <link rel="icon" type="image/svg+xml" href="imgs/favicon.svg">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main>
+    <h1 class="page_title">방명록</h1>
+    <p class="page_desc">다녀간 흔적을 포스트잇으로 붙여주세요.</p>
+
+    <div class="card" style="margin-bottom:28px;">
+        <form class="form" id="noteForm">
+            <div class="row" style="align-items:center;">
+                <input type="text" id="name" placeholder="이름" maxlength="20" required style="flex:0 0 180px;">
+                <div class="colors" id="colors" style="flex:1;"></div>
+            </div>
+            <textarea id="msg" placeholder="남기고 싶은 말 (최대 200자)" maxlength="200" required style="min-height:80px;"></textarea>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span class="muted" id="len">0 / 200</span>
+                <button class="btn" type="submit">붙이기 📌</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="notes" id="notes"></div>
+</main>
+
+<script src="js/common.js"></script>
+<script>
+    const $ = id => document.getElementById(id);
+    const COLORS = ['#fff3b0', '#ffd6d6', '#d6f0ff', '#d9f5d6', '#eadcff'];
+    let notes = store.get('guestbook', []);
+
+    $('colors').innerHTML = COLORS.map((c, i) =>
+        `<label><input type="radio" name="color" value="${c}" ${i === 0 ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('');
+
+    $('msg').addEventListener('input', () => $('len').textContent = `${$('msg').value.length} / 200`);
+    $('name').value = store.get('guestName', '');
+
+    $('noteForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const name = $('name').value.trim(), msg = $('msg').value.trim();
+        if (!name || !msg) return;
+        notes.unshift({ id: uid(), name, msg, color: document.querySelector('input[name=color]:checked').value, date: Date.now() });
+        store.set('guestbook', notes);
+        store.set('guestName', name);
+        $('msg').value = ''; $('len').textContent = '0 / 200';
+        render();
+        toast('붙였어요! 고마워요 💌');
+    });
+
+    function removeNote(id) {
+        if (!confirm('이 글을 뗄까요?')) return;
+        notes = notes.filter(n => n.id !== id);
+        store.set('guestbook', notes);
+        render();
+    }
+
+    function render() {
+        $('notes').innerHTML = notes.length ? notes.map(n => `
+            <div class="note" style="background:${COLORS.includes(n.color) ? n.color : COLORS[0]}">
+                <button class="icon_btn" title="떼기" onclick="removeNote('${n.id}')">✕</button>
+                <p>${esc(n.msg)}</p>
+                <div class="by">— ${esc(n.name)} · ${fmtDate(n.date)}</div>
+            </div>`).join('')
+            : '<p class="empty" style="grid-column:1/-1;">아직 아무도 다녀가지 않았어요. 첫 번째가 되어주세요!</p>';
+    }
+    render();
+</script>
+</body>
+</html>

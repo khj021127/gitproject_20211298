@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>소개</title>
+    <link rel="icon" type="image/svg+xml" href="imgs/favicon.svg">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main>
+    <h1 class="page_title">소개</h1>
+    <p class="page_desc">저는 이런 사람이에요. (✏️ 이 페이지의 글은 about.html 에서 직접 바꾸면 돼요)</p>
+
+    <div class="grid two">
+        <div class="card">
+            <h2 style="font-size:1.2rem; margin-bottom:10px;">안녕하세요!</h2>
+            <p>여기에 자기소개를 적어주세요. 어떤 일을 하고, 무엇을 좋아하고,
+               요즘 어떤 것에 관심이 있는지 편하게 써도 좋아요.</p>
+            <p style="margin-top:12px;" class="muted">MBTI · 사는 곳 · 좋아하는 계절 같은 것도 좋아요.</p>
+        </div>
+        <div class="card">
+            <h2 style="font-size:1.2rem; margin-bottom:10px;">요즘 빠져 있는 것</h2>
+            <div id="interests"></div>
+            <p class="muted" style="margin-top:10px;">태그를 누르면 그 내용으로 쓴 일기를 찾아줘요.</p>
+        </div>
+    </div>
+
+    <section class="section">
+        <h2>지나온 길</h2>
+        <div class="card">
+            <ul class="timeline">
+                <li><div class="when">20XX.03 ~ 현재</div><div class="what">지금 하고 있는 일</div><div class="muted">한 줄 설명</div></li>
+                <li><div class="when">20XX.03 ~ 20XX.02</div><div class="what">예전에 했던 일 / 학교</div><div class="muted">한 줄 설명</div></li>
+                <li><div class="when">20XX</div><div class="what">기억에 남는 일</div><div class="muted">한 줄 설명</div></li>
+            </ul>
+        </div>
+    </section>
+
+    <section class="section">
+        <h2>버킷리스트</h2>
+        <div class="card">
+            <ul class="todo_list" id="bucket"></ul>
+            <p class="muted" style="margin-top:10px;">체크하면 이 브라우저에 저장돼요.</p>
+        </div>
+    </section>
+
+    <section class="section">
+        <h2>연락하기</h2>
+        <div class="card">
+            <p>궁금한 게 있으면 편하게 연락 주세요!</p>
+            <div id="contacts"></div>
+            <a class="btn ghost small" href="guestbook.html" style="margin-top:10px;">💌 방명록에 남기기</a>
+        </div>
+    </section>
+</main>
+
+<script src="js/common.js"></script>
+<script>
+    // ✏️ 관심사와 버킷리스트는 여기서 바꿔요
+    const INTERESTS = ['산책', '사진', '요리', '여행', '음악', '운동'];
+    const BUCKET = ['혼자 여행 가보기', '책 50권 읽기', '마라톤 10km 완주', '새로운 언어 배우기', '나만의 홈페이지 완성하기'];
+
+    document.getElementById('interests').innerHTML = INTERESTS.map(t =>
+        `<button class="chip" onclick="location.href='diary.html?q=${encodeURIComponent(t)}'">#${esc(t)}</button>`).join('');
+
+    const checked = store.get('bucket', {});
+    function renderBucket() {
+        document.getElementById('bucket').innerHTML = BUCKET.map((b, i) =>
+            `<li class="${checked[b] ? 'done' : ''}">
+                <input type="checkbox" id="b${i}" ${checked[b] ? 'checked' : ''} onchange="toggleBucket(${i})">
+                <span><label for="b${i}">${esc(b)}</label></span>
+            </li>`).join('');
+    }
+    function toggleBucket(i) {
+        checked[BUCKET[i]] = !checked[BUCKET[i]];
+        store.set('bucket', checked);
+        renderBucket();
+        if (checked[BUCKET[i]]) toast('🎉 하나 이뤘어요!');
+    }
+    renderBucket();
+
+    document.getElementById('contacts').innerHTML = contactButtons();
+</script>
+</body>
+</html>

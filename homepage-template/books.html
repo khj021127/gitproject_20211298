@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>기록장</title>
+    <link rel="icon" type="image/svg+xml" href="imgs/favicon.svg">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main>
+    <h1 class="page_title">기록장</h1>
+    <p class="page_desc">읽은 책, 본 영화를 별점과 한 줄 평으로 남겨요.</p>
+
+    <div class="grid three" style="margin-bottom:20px;">
+        <div class="card stat"><b id="sDone">0</b><span class="muted">다 봤어요</span></div>
+        <div class="card stat"><b id="sDoing">0</b><span class="muted">보는 중</span></div>
+        <div class="card stat"><b id="sAvg">-</b><span class="muted">평균 별점</span></div>
+    </div>
+
+    <div class="card">
+        <form class="form" id="bookForm">
+            <div class="row">
+                <select id="type" style="flex:0 0 110px;">
+                    <option value="book">📚 책</option>
+                    <option value="movie">🎬 영화</option>
+                </select>
+                <input type="text" id="title" placeholder="제목" maxlength="80" required>
+                <input type="text" id="creator" placeholder="지은이 / 감독 (선택)" maxlength="40">
+            </div>
+            <div class="row" style="align-items:center;">
+                <select id="status" style="flex:0 0 150px;">
+                    <option value="want">보고 싶어요</option>
+                    <option value="doing">보는 중</option>
+                    <option value="done">다 봤어요</option>
+                </select>
+                <div class="star_input" id="starInput" style="flex:0 0 auto; min-width:0;"></div>
+                <input type="text" id="review" placeholder="한 줄 평 (선택)" maxlength="100">
+            </div>
+            <div><button class="btn" type="submit">추가하기</button></div>
+        </form>
+    </div>
+
+    <section class="section">
+        <div class="tabs" id="tabs"></div>
+        <div id="list" class="grid" style="gap:10px;"></div>
+    </section>
+</main>
+
+<script src="js/common.js"></script>
+<script>
+    let books = store.get('books', []);
+    let filter = 'all';
+    let rating = 0;
+    const $ = id => document.getElementById(id);
+    const STATUS = { want: '보고 싶어요', doing: '보는 중', done: '다 봤어요' };
+    const TABS = [['all', '전체'], ['book', '📚 책'], ['movie', '🎬 영화'], ['want', '보고 싶어요'], ['doing', '보는 중'], ['done', '다 봤어요']];
+
+    function stars(n) { return '★'.repeat(n) + '☆'.repeat(5 - n); }
+
+    function renderStarInput() {
+        $('starInput').innerHTML = [1, 2, 3, 4, 5].map(i =>
+            `<button type="button" class="${i <= rating ? 'on' : ''}" onclick="setRating(${i})" aria-label="별 ${i}개">★</button>`).join('');
+    }
+    function setRating(i) { rating = rating === i ? 0 : i; renderStarInput(); }
+
+    $('bookForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const title = $('title').value.trim();
+        if (!title) return;
+        books.unshift({
+            id: uid(), type: $('type').value, title,
+            creator: $('creator').value.trim(), status: $('status').value,
+            rating, review: $('review').value.trim(), added: Date.now()
+        });
+        save();
+        $('bookForm').reset();
+        rating = 0; renderStarInput();
+        toast('추가했어요');
+    });
+
+    function save() { store.set('books', books); render(); }
+
+    function changeStatus(id, value) {
+        const b = books.find(x => x.id === id);
+        if (b) { b.status = value; save(); if (value === 'done') toast('🎉 완료!'); }
+    }
+    function changeRating(id, n) {
+        const b = books.find(x => x.id === id);
+        if (b) { b.rating = b.rating === n ? 0 : n; save(); }
+    }
+    function removeBook(id) {
+        if (!confirm('이 기록을 지울까요?')) return;
+        books = books.filter(b => b.id !== id); save();
+    }
+    function setFilter(f) { filter = f; render(); }
+
+    function render() {
+        $('tabs').innerHTML = TABS.map(([k, label]) =>
+            `<button class="tab ${k === filter ? 'active' : ''}" onclick="setFilter('${k}')">${label}</button>`).join('');
+
+        const done = books.filter(b => b.status === 'done');
+        const rated = books.filter(b => b.rating > 0);
+        $('sDone').textContent = done.length;
+        $('sDoing').textContent = books.filter(b => b.status === 'doing').length;
+        $('sAvg').textContent = rated.length ? (rated.reduce((s, b) => s + b.rating, 0) / rated.length).toFixed(1) : '-';
+
+        const rows = books.filter(b => filter === 'all' || b.type === filter || b.status === filter);
+        $('list').innerHTML = rows.length ? rows.map(b => `
+            <div class="card item">
+                <div style="min-width:0;">
+                    <div class="item_title">${b.type === 'movie' ? '🎬' : '📚'} ${esc(b.title)}
+                        ${b.creator ? `<span class="muted">· ${esc(b.creator)}</span>` : ''}</div>
+                    <div class="stars">${[1, 2, 3, 4, 5].map(i =>
+                        `<span style="cursor:pointer" onclick="changeRating('${b.id}', ${i})">${i <= b.rating ? '★' : '☆'}</span>`).join('')}</div>
+                    ${b.review ? `<div class="muted">“${esc(b.review)}”</div>` : ''}
+                </div>
+                <div style="display:flex; gap:6px; align-items:center;">
+                    <select class="status_sel" onchange="changeStatus('${b.id}', this.value)">
+                        ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === b.status ? 'selected' : ''}>${v}</option>`).join('')}
+                    </select>
+                    <button class="icon_btn" title="삭제" onclick="removeBook('${b.id}')">🗑️</button>
+                </div>
+            </div>`).join('')
+            : `<p class="empty">${books.length ? '여기에 해당하는 기록이 없어요' : '첫 번째 책이나 영화를 추가해 보세요'}</p>`;
+    }
+
+    renderStarInput();
+    render();
+</script>
+</body>
+</html>

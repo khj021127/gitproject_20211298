@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>생활 정보</title>
+    <link rel="icon" type="image/svg+xml" href="imgs/favicon.svg">
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .info_head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+        .info_head h2 { font-size: 1.15rem; }
+        .info_head select, .info_head input { width: auto; padding: 6px 10px; font-size: 0.9rem; }
+        .status { color: var(--sub); font-size: 0.9rem; padding: 14px 0; }
+        .status.err { color: var(--warn); }
+        .weather_now { display: flex; align-items: center; gap: 18px; }
+        .weather_now .icon { font-size: 3rem; }
+        .weather_now .temp { font-family: var(--serif); font-size: 2.4rem; color: var(--accent); }
+        .rank_list { list-style: none; }
+        .rank_list li { display: flex; gap: 12px; align-items: baseline; padding: 7px 0; border-bottom: 1px dashed var(--line); }
+        .rank_list li:last-child { border-bottom: none; }
+        .rank_list b { width: 22px; color: var(--accent); font-family: var(--serif); }
+        .rank_list .t { flex: 1; }
+        .up { color: var(--warn); font-size: 0.8rem; } .down { color: #3a6fd8; font-size: 0.8rem; }
+        .tour_grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+        .tour_card { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
+        .tour_card img, .tour_card .noimg { width: 100%; height: 110px; object-fit: cover; display: block; background: var(--accent-soft); }
+        .tour_card .noimg { display: flex; align-items: center; justify-content: center; font-size: 2rem; }
+        .tour_card div.b { padding: 8px 10px; font-size: 0.85rem; }
+        .tour_card strong { display: block; font-size: 0.92rem; }
+        .bus_row { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px dashed var(--line); }
+        .bus_row:last-child { border-bottom: none; }
+        .bus_no { font-weight: 700; color: var(--accent); min-width: 70px; }
+        .station_btn { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 6px; cursor: pointer; }
+        .station_btn:hover { border-color: var(--accent); }
+    </style>
+</head>
+<body>
+<main>
+    <h1 class="page_title">생활 정보</h1>
+    <p class="page_desc">날씨 · 영화 · 관광지 · 버스 도착 정보를 한곳에서 봐요.</p>
+    <div id="notice"></div>
+
+    <!-- ① 날씨 (Open-Meteo, 키 필요 없음) -->
+    <section class="card" style="margin-bottom:18px;">
+        <div class="info_head">
+            <h2>☀️ 날씨</h2>
+            <div style="display:flex; gap:6px;">
+                <select id="city"></select>
+                <button class="btn ghost small" onclick="weatherHere()">📍 내 위치</button>
+            </div>
+        </div>
+        <div id="weather" class="status">불러오는 중...</div>
+    </section>
+
+    <!-- ② 영화 박스오피스 (KOBIS, /api/movie) -->
+    <section class="card" style="margin-bottom:18px;">
+        <div class="info_head"><h2>🎬 어제 박스오피스</h2><span class="muted" id="movieDate"></span></div>
+        <div id="movie" class="status">불러오는 중...</div>
+    </section>
+
+    <!-- ③ 관광지 (한국관광공사, /api/tour) -->
+    <section class="card" style="margin-bottom:18px;">
+        <div class="info_head">
+            <h2>🏞️ 관광지</h2>
+            <div style="display:flex; gap:6px;">
+                <select id="area"></select>
+                <select id="ctype">
+                    <option value="12">관광지</option>
+                    <option value="39">음식점</option>
+                    <option value="15">축제·행사</option>
+                    <option value="14">문화시설</option>
+                </select>
+            </div>
+        </div>
+        <div id="tour" class="status">불러오는 중...</div>
+        <div style="text-align:center; margin-top:12px;"><button class="btn ghost small" id="moreBtn" style="display:none" onclick="loadTour(true)">더 보기</button></div>
+    </section>
+
+    <!-- ④ 버스 도착 (경기도, /api/bus) -->
+    <section class="card">
+        <div class="info_head">
+            <h2>🚌 경기도 버스 도착</h2>
+            <form onsubmit="findStation(); return false;" style="display:flex; gap:6px;">
+                <input type="text" id="stationQ" placeholder="정류장 이름 (예: 수원역)" maxlength="30">
+                <button class="btn small" type="submit">찾기</button>
+            </form>
+        </div>
+        <div id="bus" class="status">정류장 이름을 검색해 보세요.</div>
+    </section>
+</main>
+
+<script src="js/common.js"></script>
+<script>
+    const $ = id => document.getElementById(id);
+
+    // Vercel 중계 주소: common.js 의 SITE.api 를 쓰고, 비어 있으면 Vercel 에서 열었을 때만 같은 주소 사용
+    const API = SITE.api ? SITE.api.replace(/\/+$/, '') : (location.hostname.endsWith('vercel.app') ? '' : null);
+    if (API === null) {
+        $('notice').innerHTML = `<div class="card" style="margin-bottom:18px; border-color:#e8c48a; background:#fff8ea;">
+            ⚠️ 아직 Vercel 이 연결되지 않아서 <b>날씨만</b> 보여요.<br>
+            <span class="muted">Vercel 에 올린 뒤 js/common.js 의 <code>api:</code> 에 Vercel 주소를 적으면 영화 · 관광지 · 버스도 나와요. (해야할일.txt 참고)</span></div>`;
+    }
+
+    async function getJSON(url) {
+        const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
+        const text = await r.text();
+        let data;
+        try { data = JSON.parse(text); }
+        catch (e) {   // 공공데이터포털은 키 오류일 때 XML 로 답함
+            if (/SERVICE_KEY_IS_NOT_REGISTERED|SERVICE KEY IS NOT REGISTERED/i.test(text)) throw new Error('인증키가 아직 등록 안 됐어요 (발급 후 1~2시간 걸릴 수 있음)');
+            if (/LIMITED_NUMBER_OF_SERVICE_REQUESTS/i.test(text)) throw new Error('오늘 호출 한도를 넘었어요');
+            throw new Error('응답을 읽지 못했어요');
+        }
+        const gate = data.OpenAPI_ServiceResponse && data.OpenAPI_ServiceResponse.cmmMsgHeader;
+        if (gate) {
+            if (/NOT_REGISTERED/.test(gate.errMsg + gate.returnReasonCode)) throw new Error('인증키가 아직 등록 안 됐거나 활용신청을 안 했어요 (발급 후 1~2시간 걸릴 수 있음)');
+            if (/LIMITED/.test(gate.errMsg)) throw new Error('오늘 호출 한도를 넘었어요');
+            throw new Error('공공데이터포털 오류: ' + (gate.returnAuthMsg || gate.errMsg));
+        }
+        if (!r.ok) throw new Error(data.error || ('오류 ' + r.status));
+        return data;
+    }
+    const fail = (id, e) => { $(id).className = 'status err'; $(id).textContent = '😢 ' + e.message; };
+    const notConnected = id => { $(id).className = 'status'; $(id).textContent = 'Vercel 연결 후에 보여요.'; };
+    const list = v => [].concat(v || []);   // 1개면 객체, 여러 개면 배열로 오는 API 대비
+
+    // ===== ① 날씨 =====
+    const CITIES = [['서울', 37.5665, 126.9780], ['수원', 37.2636, 127.0286], ['인천', 37.4563, 126.7052], ['대전', 36.3504, 127.3845],
+                    ['대구', 35.8714, 128.6014], ['광주', 35.1595, 126.8526], ['부산', 35.1796, 129.0756], ['제주', 33.4996, 126.5312]];
+    const WMO = { 0: ['☀️', '맑음'], 1: ['🌤️', '대체로 맑음'], 2: ['⛅', '구름 조금'], 3: ['☁️', '흐림'], 45: ['🌫️', '안개'], 48: ['🌫️', '안개'],
+                  51: ['🌦️', '이슬비'], 53: ['🌦️', '이슬비'], 55: ['🌦️', '이슬비'], 61: ['🌧️', '비'], 63: ['🌧️', '비'], 65: ['🌧️', '강한 비'],
+                  71: ['🌨️', '눈'], 73: ['🌨️', '눈'], 75: ['❄️', '많은 눈'], 80: ['🌦️', '소나기'], 81: ['🌦️', '소나기'], 82: ['⛈️', '강한 소나기'],
+                  95: ['⛈️', '뇌우'], 96: ['⛈️', '뇌우'], 99: ['⛈️', '뇌우'] };
+    $('city').innerHTML = CITIES.map((c, i) => `<option value="${i}">${c[0]}</option>`).join('');
+    $('city').value = store.get('city', 0);
+    $('city').onchange = () => { store.set('city', $('city').value); const c = CITIES[$('city').value]; loadWeather(c[1], c[2], c[0]); };
+
+    async function loadWeather(lat, lon, name) {
+        $('weather').className = 'status'; $('weather').textContent = '불러오는 중...';
+        try {
+            const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+                '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m' +
+                '&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FSeoul&forecast_days=1');
+            const c = d.current, w = WMO[c.weather_code] || ['🌡️', '날씨'];
+            $('weather').className = '';
+            $('weather').innerHTML = `<div class="weather_now">
+                <span class="icon">${w[0]}</span>
+                <div><div class="temp">${Math.round(c.temperature_2m)}°C</div><div>${esc(name)} · ${w[1]}</div></div>
+                <div class="muted">체감 ${Math.round(c.apparent_temperature)}°C · 습도 ${c.relative_humidity_2m}% · 바람 ${c.wind_speed_10m}km/h<br>
+                    오늘 최고 ${Math.round(d.daily.temperature_2m_max[0])}° / 최저 ${Math.round(d.daily.temperature_2m_min[0])}°</div>
+            </div>`;
+        } catch (e) { fail('weather', e); }
+    }
+    function weatherHere() {
+        if (!navigator.geolocation) return toast('이 브라우저는 위치 기능이 없어요');
+        $('weather').textContent = '위치 확인 중... (위치 권한을 허용해 주세요)';
+        navigator.geolocation.getCurrentPosition(
+            p => loadWeather(p.coords.latitude, p.coords.longitude, '내 위치'),
+            () => { toast('위치를 못 받았어요'); $('city').onchange(); },
+            { timeout: 10000 });
+    }
+
+    // ===== ② 영화 =====
+    async function loadMovie() {
+        if (API === null) return notConnected('movie');
+        try {
+            const d = await getJSON(API + '/api/movie');
+            const r = d.boxOfficeResult;
+            if (!r) throw new Error(d.faultInfo ? d.faultInfo.message : '영화 정보를 못 받았어요 (키 확인)');
+            $('movieDate').textContent = (r.showRange || '').split('~')[0].replace(/(\d{4})(\d{2})(\d{2})/, '$1.$2.$3');
+            $('movie').className = '';
+            $('movie').innerHTML = '<ul class="rank_list">' + list(r.dailyBoxOfficeList).map(m => {
+                const n = +m.rankInten;
+                const move = m.rankOldAndNew === 'NEW' ? '<span class="up">NEW</span>' : n > 0 ? `<span class="up">▲${n}</span>` : n < 0 ? `<span class="down">▼${-n}</span>` : '';
+                return `<li><b>${esc(m.rank)}</b><span class="t">${esc(m.movieNm)} ${move}</span><span class="muted">누적 ${(+m.audiAcc).toLocaleString()}명</span></li>`;
+            }).join('') + '</ul>';
+        } catch (e) { fail('movie', e); }
+    }
+
+    // ===== ③ 관광지 =====
+    const AREAS = [['41', '경기'], ['11', '서울'], ['28', '인천'], ['51', '강원'], ['43', '충북'], ['44', '충남'], ['30', '대전'], ['36', '세종'],
+                   ['52', '전북'], ['46', '전남'], ['29', '광주'], ['47', '경북'], ['48', '경남'], ['27', '대구'], ['31', '울산'], ['26', '부산'], ['50', '제주']];
+    $('area').innerHTML = AREAS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+    let tourPage = 1;
+    $('area').onchange = $('ctype').onchange = () => loadTour(false);
+
+    async function loadTour(more) {
+        if (API === null) return notConnected('tour');
+        tourPage = more ? tourPage + 1 : 1;
+        if (!more) { $('tour').className = 'status'; $('tour').textContent = '불러오는 중...'; }
+        try {
+            const d = await getJSON(`${API}/api/tour?lDongRegnCd=${$('area').value}&contentTypeId=${$('ctype').value}&pageNo=${tourPage}`);
+            const body = d.response && d.response.body;
+            if (!body) throw new Error('관광정보를 못 받았어요 (키 확인)');
+            const items = list(body.items && body.items.item);
+            const html = items.map(t => `<div class="tour_card">
+                ${/^https:\/\//.test(t.firstimage || '') ? `<img src="${esc(t.firstimage)}" alt="" loading="lazy">` : '<div class="noimg">🏞️</div>'}
+                <div class="b"><strong>${esc(t.title)}</strong><span class="muted">${esc(t.addr1 || '')}</span></div></div>`).join('');
+            if (!more) { $('tour').className = ''; $('tour').innerHTML = items.length ? `<div class="tour_grid">${html}</div>` : '<p class="status">결과가 없어요</p>'; }
+            else $('tour').querySelector('.tour_grid').insertAdjacentHTML('beforeend', html);
+            $('moreBtn').style.display = tourPage * 12 < (+body.totalCount || 0) ? '' : 'none';
+        } catch (e) { fail('tour', e); }
+    }
+
+    // ===== ④ 버스 =====
+    function busBody(d, listName) {
+        const root = d.response || d;
+        const code = root.msgHeader ? String(root.msgHeader.resultCode) : '';
+        if (code === '4') return [];                          // 결과 없음
+        if (code !== '0') throw new Error('버스 정보를 못 받았어요 (키 · 활용신청 확인)');
+        return list(root.msgBody && root.msgBody[listName]);
+    }
+
+    async function findStation() {
+        if (API === null) return notConnected('bus');
+        const q = $('stationQ').value.trim();
+        if (!q) return toast('정류장 이름을 입력하세요');
+        $('bus').className = 'status'; $('bus').textContent = '찾는 중...';
+        try {
+            const rows = busBody(await getJSON(`${API}/api/bus?op=stations&keyword=${encodeURIComponent(q)}`), 'busStationList');
+            $('bus').className = '';
+            $('bus').innerHTML = rows.length ? rows.slice(0, 15).map(s =>
+                `<button class="station_btn" onclick="loadArrivals('${esc(s.stationId)}', ${esc(JSON.stringify(s.stationName))})">
+                    <b>${esc(s.stationName)}</b> <span class="muted">${esc(s.regionName || '')} · 정류장번호 ${esc(s.mobileNo || '-')}</span></button>`).join('')
+                : '<p class="status">정류장을 못 찾았어요</p>';
+        } catch (e) { fail('bus', e); }
+    }
+
+    async function loadArrivals(stationId, name) {
+        $('bus').className = 'status'; $('bus').textContent = '도착 정보 불러오는 중...';
+        try {
+            const rows = busBody(await getJSON(`${API}/api/bus?op=arrivals&stationId=${encodeURIComponent(stationId)}`), 'busArrivalList');
+            const t = (min, loc) => min === undefined || min === '' ? '-' : `${min}분 <span class="muted">(${loc}정거장 전)</span>`;
+            $('bus').className = '';
+            $('bus').innerHTML = `<div class="info_head" style="margin:0 0 6px;"><b>📍 ${esc(name)}</b>
+                    <button class="btn ghost small" onclick="loadArrivals('${esc(stationId)}', ${esc(JSON.stringify(name))})">🔄 새로고침</button></div>` +
+                (rows.length ? rows.sort((a, b) => (+a.predictTime1 || 999) - (+b.predictTime1 || 999)).map(b =>
+                    `<div class="bus_row"><span class="bus_no">${esc(b.routeName || b.routeId)}</span>
+                        <span style="flex:1;" class="muted">${esc(b.routeDestName ? b.routeDestName + ' 방면' : '')}</span>
+                        <span>${t(b.predictTime1, b.locationNo1)}</span></div>`).join('')
+                  : '<p class="status">지금 도착 예정인 버스가 없어요</p>');
+        } catch (e) { fail('bus', e); }
+    }
+
+    $('city').onchange();
+    loadMovie();
+    loadTour(false);
+</script>
+</body>
+</html>
